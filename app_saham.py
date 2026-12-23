@@ -312,4 +312,51 @@ if not df_results.empty:
             row_info = df_results[df_results["Kode"] == selected_stock].iloc[0]
             c1, c2, c3, c4 = st.columns(4)
             c1.metric("Harga", f"Rp{row_info['Harga']:,.0f}", f"{row_info['Change (%)']:+.2f}%")
-            c2.metric("Skor Besok", f"{row_info['Skor
+            c2.metric("Skor Besok", f"{row_info['Skor Besok']}/100")
+            c3.metric("Vol Ratio", f"{row_info['Vol Ratio']:.2f}x")
+            c4.metric("CMF (20)", f"{row_info['CMF (20)']:+.3f}")
+            st.caption(f"**Sinyal:** {row_info['Sinyal Deteksi']} • **Close Pos:** {row_info['Close Pos']:.0f}% dari High harian")
+
+            df_chart = all_data[selected_stock].tail(90)
+            fig = make_subplots(
+                rows=3, cols=1, shared_xaxes=True,
+                vertical_spacing=0.06,
+                row_heights=[0.55, 0.22, 0.23],
+                subplot_titles=(f"{selected_stock} - Harga & MA", "Volume", "MFI (14)")
+            )
+            fig.add_trace(go.Candlestick(
+                x=df_chart.index, open=df_chart['Open'], high=df_chart['High'],
+                low=df_chart['Low'], close=df_chart['Close'], name="Harga"
+            ), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df_chart.index, y=df_chart['EMA5'], line=dict(color='orange', width=1.5), name="EMA 5"), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df_chart.index, y=df_chart['MA20'], line=dict(color='#29b6f6', width=1.5), name="MA 20"), row=1, col=1)
+
+            vol_colors = ['#26a69a' if c >= o else '#ef5350' for c, o in zip(df_chart['Close'], df_chart['Open'])]
+            fig.add_trace(go.Bar(x=df_chart.index, y=df_chart['Volume'], marker_color=vol_colors, name="Volume"), row=2, col=1)
+
+            fig.add_trace(go.Scatter(x=df_chart.index, y=df_chart['MFI'], line=dict(color='#ab47bc', width=1.5), name="MFI (14)"), row=3, col=1)
+            fig.add_hline(y=80, line_dash="dash", line_color="red", row=3, col=1)
+            fig.add_hline(y=20, line_dash="dash", line_color="green", row=3, col=1)
+
+            fig.update_layout(
+                height=650,
+                xaxis_rangeslider_visible=False,
+                template="plotly_dark",
+                margin=dict(l=10, r=10, t=35, b=10),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+    with tab_help:
+        st.markdown("""
+        **Cara kerja Skor Potensi Naik Besok (Maksimal 100 poin):**
+        * **Close Kuat (+25):** Ditutup hijau dan berada di 25% area teratas *range* harian (`Close Pos ≥ 75%`).
+        * **Volume Spike (+25):** Volume hari ini ≥ 1.5x rata-rata 20 hari terakhir.
+        * **Akumulasi CMF (+20):** *Chaikin Money Flow* positif kuat (`> 0.05`).
+        * **Trend & Breakout (+25):** Berada di atas `EMA 5` (+15) dan memotong naik `MA 20` (+10).
+        * **Ruang Naik MFI (+15):** `MFI (14)` berada di zona sehat `20–75` (belum jenuh beli).
+
+        *Catatan: Ini adalah alat bantu screening teknikal, bukan rekomendasi beli/jual pasti. Selalu periksa antrean bid/offer dan atur batas stop loss sebelum masuk.*
+        """)
+else:
+    st.warning("Tidak ada data yang berhasil diambil. Coba tekan tombol Scan Ulang.")
